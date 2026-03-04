@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temperaê Condimentos</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --primary: #e67e22; --dark: #2c3e50; --green: #25D366; --red: #e74c3c; --bg: #f8f9fa; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 0; color: var(--dark); padding-bottom: 80px; }
+        .container { max-width: 550px; margin: auto; background: white; min-height: 100vh; padding: 20px; box-sizing: border-box; }
+        
+        .header { text-align: center; border-bottom: 2px solid var(--primary); padding-bottom: 15px; margin-bottom: 20px; position: relative; }
+        .header h1 { font-size: 26px; margin: 0; font-weight: 900; }
+        .header .subtitle { font-size: 16px; color: var(--primary); font-weight: 600; margin: 5px 0; }
+        .header p { margin: 3px 0; color: #666; font-size: 13px; }
+        
+        .nav-tabs { display: flex; gap: 5px; margin-bottom: 20px; background: #eee; padding: 5px; border-radius: 12px; position: sticky; top: 10px; z-index: 100; }
+        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; border-radius: 10px; font-weight: bold; font-size: 12px; transition: 0.3s; color: #777; }
+        .tab.active { background: white; color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+
+        .produto-container { border-bottom: 1px solid #eee; padding: 15px 0; }
+        .produto-main { display: flex; gap: 15px; align-items: center; }
+        .prod-img { width: 80px; height: 80px; border-radius: 10px; object-fit: cover; background: #f9f9f9; }
+        .info { flex-grow: 1; }
+        .info h4 { margin: 0 0 5px 0; font-size: 15px; text-transform: uppercase; }
+        .price { color: var(--primary); font-weight: 900; font-size: 17px; }
+        
+        .status-no-carrinho { 
+            background: #fff8f0; border: 1px dashed var(--primary); border-radius: 8px; 
+            margin-top: 10px; padding: 8px 12px; display: flex; justify-content: space-between; 
+            align-items: center; font-size: 13px; animation: slideDown 0.3s ease;
+        }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+        .btn-mini-qtd { background: var(--primary); color: white; border: none; width: 22px; height: 22px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-mini-del { background: none; border: none; color: var(--red); cursor: pointer; font-size: 16px; margin-left: 10px; }
+
+        .controles-venda { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .btn-qtd-group { display: flex; align-items: center; gap: 8px; background: #f0f0f0; padding: 3px 8px; border-radius: 8px; }
+        .btn-qtd { background: none; border: none; width: 25px; height: 25px; cursor: pointer; font-weight: bold; font-size: 18px; }
+        .btn-add { background: var(--dark); color: white; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: bold; width: 100%; }
+        .btn-add.success { background: var(--green); }
+
+        input { width: 100%; padding: 14px; border: 1.5px solid #eee; border-radius: 10px; margin-bottom: 10px; box-sizing: border-box; font-size: 14px; }
+        .total-box { background: var(--dark); color: white; padding: 20px; border-radius: 15px; text-align: center; margin-top: 20px; }
+        .btn-proximo, .btn-finalizar { background: var(--primary); color: white; border: none; width: 100%; padding: 18px; font-size: 16px; font-weight: bold; border-radius: 12px; cursor: pointer; margin-top: 15px; }
+        .btn-finalizar { background: var(--green); }
+        .hidden { display: none; }
+
+        /* Estilo do botão de remover foto */
+        .btn-remove-foto { color: var(--red); font-size: 11px; cursor: pointer; text-decoration: underline; display: block; margin-top: -5px; margin-bottom: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <button onclick="toggleAdmin()" style="position: absolute; right:0; top:0; border:none; background:none; cursor:pointer;">⚙️</button>
+        <h1>Temperaê Condimentos</h1>
+        <p class="subtitle">Seu tempero começa aqui.</p>
+        <p>Whatsapp: (33) 98443-7444 | CNPJ: 64.664.391/0001-21</p>
+    </div>
+
+    <div class="nav-tabs">
+        <div class="tab active" id="tab-1" onclick="mudarEtapa(1)">1. Produtos</div>
+        <div class="tab" id="tab-2" onclick="mudarEtapa(2)">2. Carrinho (<span id="count-carrinho">0</span>)</div>
+        <div class="tab" id="tab-3" onclick="mudarEtapa(3)">3. Entrega</div>
+    </div>
+
+    <div id="painel-admin" class="hidden" style="background: #fff3e0; padding: 15px; border-radius: 15px; border: 2px solid var(--primary); margin-bottom: 20px;">
+        <h3 style="margin:0">Gerenciar Produto</h3>
+        <input type="hidden" id="edit-id">
+        <input type="text" id="prod-nome" placeholder="Nome do Produto">
+        
+        <input type="file" id="prod-file" accept="image/*" class="hidden" onchange="atualizarLabelFoto()">
+        <div onclick="document.getElementById('prod-file').click()" style="background:#fff; padding:10px; border:2px dashed #ccc; border-radius:10px; text-align:center; margin:10px 0; cursor:pointer; font-size:12px">
+            <span id="upload-status">Clique para foto do PC</span>
+        </div>
+        <span id="btn-remover-foto" class="btn-remove-foto hidden" onclick="removerFoto()">Remover Foto Selecionada</span>
+        
+        <input type="hidden" id="prod-imagem-url">
+        
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
+            <input type="number" id="prod-preco" placeholder="Preço R$" step="0.01">
+            <input type="number" id="prod-estoque" placeholder="Estoque">
+        </div>
+        <button onclick="salvarNoSupabase()" id="btn-salvar" style="background:var(--primary); color:white; width:100%; border:none; padding:12px; border-radius:8px; font-weight:bold;">SALVAR</button>
+        <button onclick="limparForm()" style="background:none; border:none; color:gray; width:100%; margin-top:10px; cursor:pointer">Cancelar / Limpar</button>
+    </div>
+
+    <div id="etapa-1" class="secao-etapa">
+        <div id="lista-produtos">Carregando catálogo...</div>
+        <button class="btn-proximo" onclick="mudarEtapa(2)">REVISAR MEU CARRINHO →</button>
+    </div>
+
+    <div id="etapa-2" class="secao-etapa hidden">
+        <h3 style="text-align: center;">🛒 Itens Selecionados</h3>
+        <ul id="lista-revisao" style="list-style:none; padding:0;"></ul>
+        <div class="total-box">TOTAL: R$ <span id="total-val">0.00</span></div>
+        <button class="btn-proximo" onclick="mudarEtapa(3)">CONTINUAR PARA ENTREGA →</button>
+        <button style="width:100%; background:none; border:none; color:#666; margin-top:15px; cursor:pointer;" onclick="mudarEtapa(1)">← Adicionar mais itens</button>
+    </div>
+
+    <div id="etapa-3" class="secao-etapa hidden">
+        <h3 style="text-align: center;">📍 Dados de Entrega</h3>
+        <input type="text" id="cli-nome" placeholder="Seu Nome Completo">
+        <input type="tel" id="cli-tel" placeholder="Seu Telefone/WhatsApp">
+        <input type="text" id="cli-rua" placeholder="Rua / Logradouro">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
+            <input type="text" id="cli-num" placeholder="Nº">
+            <input type="text" id="cli-bairro" placeholder="Bairro">
+        </div>
+        <input type="text" id="cli-cidade" placeholder="Cidade">
+        <button class="btn-finalizar" onclick="enviarPedido()">🚀 FINALIZAR NO WHATSAPP</button>
+        <button style="width:100%; background:none; border:none; color:#666; margin-top:15px; cursor:pointer;" onclick="mudarEtapa(2)">← Voltar ao carrinho</button>
+    </div>
+</div>
+
+<script>
+    const SB_URL = "https://gxxiigzjfzkjghwexfah.supabase.co"; 
+    const SB_KEY = "sb_publishable_KMfKUENUo_Y7rGaoGeveqw_vZiZYaIr";
+    const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+    let produtos = [];
+    let carrinho = [];
+    let isAdmin = false;
+
+    async function carregarProdutos() {
+        const { data, error } = await supabaseClient.from('produtos').select('*').order('nome');
+        if (!error) { produtos = data; render(); }
+    }
+
+    function render() {
+        const lista = document.getElementById('lista-produtos');
+        lista.innerHTML = "";
+        produtos.forEach((p) => {
+            const esgotado = p.estoque <= 0;
+            const itemNoCarrinho = carrinho.find(item => item.id === p.id);
+            const imgUrl = p.imagem || 'https://via.placeholder.com/100?text=Sem+Foto';
+            
+            let htmlProduto = `
+                <div class="produto-container">
+                    <div class="produto-main">
+                        <img src="${imgUrl}" class="prod-img">
+                        <div class="info">
+                            <h4>${p.nome}</h4>
+                            <span class="price">R$ ${Number(p.preco).toFixed(2)}</span><br>
+                            <small>Estoque: ${p.estoque}</small>
+                        </div>
+                        <div class="controles-venda">
+                            <div class="btn-qtd-group">
+                                <button class="btn-qtd" onclick="ajustarQtdLocal(${p.id}, -1)">-</button>
+                                <span id="display-${p.id}">1</span>
+                                <button class="btn-qtd" onclick="ajustarQtdLocal(${p.id}, 1)">+</button>
+                            </div>
+                            <button class="btn-add" onclick="adicionarAoCarrinho(${p.id})" ${esgotado ? 'disabled' : ''}>
+                                ${esgotado ? 'FIM' : 'ADICIONAR'}
+                            </button>
+                        </div>
+                    </div>`;
+
+            if (itemNoCarrinho) {
+                htmlProduto += `
+                <div class="status-no-carrinho">
+                    <span>No carrinho: <strong>${itemNoCarrinho.quantidade}x</strong></span>
+                    <div>
+                        <button class="btn-mini-qtd" onclick="alterarQtdCarrinho(${p.id}, -1)">-</button>
+                        <button class="btn-mini-qtd" onclick="alterarQtdCarrinho(${p.id}, 1)">+</button>
+                        <button class="btn-mini-del" onclick="removerDoCarrinhoPorId(${p.id})">🗑️</button>
+                    </div>
+                </div>`;
+            }
+
+            if (isAdmin) {
+                htmlProduto += `<div style="margin-top:5px; font-size:11px">
+                    <button onclick="prepararEdicao(${p.id}, '${p.nome.replace(/'/g, "\\'")}', ${p.preco}, ${p.estoque}, '${p.imagem || ''}')">Editar</button>
+                    <button onclick="excluirProduto(${p.id})" style="color:red">Excluir</button>
+                </div>`;
+            }
+            htmlProduto += `</div>`;
+            lista.innerHTML += htmlProduto;
+        });
+        renderRevisao();
+    }
+
+    // --- LOGICA DE FOTO NO ADMIN ---
+    function atualizarLabelFoto() {
+        const file = document.getElementById('prod-file').files[0];
+        if (file) {
+            document.getElementById('upload-status').innerText = "📷 " + file.name;
+            document.getElementById('btn-remover-foto').classList.remove('hidden');
+        }
+    }
+
+    function removerFoto() {
+        document.getElementById('prod-file').value = "";
+        document.getElementById('prod-imagem-url').value = "";
+        document.getElementById('upload-status').innerText = "Clique para foto do PC";
+        document.getElementById('btn-remover-foto').classList.add('hidden');
+    }
+
+    async function salvarNoSupabase() {
+        const id = document.getElementById('edit-id').value;
+        const nome = document.getElementById('prod-nome').value;
+        const file = document.getElementById('prod-file').files[0];
+        const preco = parseFloat(document.getElementById('prod-preco').value);
+        const estoque = parseInt(document.getElementById('prod-estoque').value) || 0;
+        let url = document.getElementById('prod-imagem-url').value;
+
+        if (!nome || isNaN(preco)) return alert("Nome e Preço são obrigatórios!");
+        
+        const btn = document.getElementById('btn-salvar');
+        btn.innerText = "Processando...";
+        btn.disabled = true;
+
+        try {
+            if (file) {
+                const fileName = `${Date.now()}_${file.name.replace(/\s/g, '_')}`;
+                const { error: uploadError } = await supabaseClient.storage.from('fotos-produtos').upload(fileName, file);
+                if (uploadError) throw uploadError;
+                const { data: pubUrl } = supabaseClient.storage.from('fotos-produtos').getPublicUrl(fileName);
+                url = pubUrl.publicUrl;
+            }
+
+            const dados = { nome, preco, estoque, imagem: url };
+            const { error } = id ? await supabaseClient.from('produtos').update(dados).eq('id', id) : await supabaseClient.from('produtos').insert([dados]);
+
+            if (error) throw error;
+            alert("Salvo!"); limparForm(); await carregarProdutos();
+        } catch (err) {
+            alert("Erro: " + err.message);
+        } finally {
+            btn.innerText = "SALVAR"; btn.disabled = false;
+        }
+    }
+
+    function prepararEdicao(id, nome, preco, estoque, imagem) {
+        document.getElementById('edit-id').value = id;
+        document.getElementById('prod-nome').value = nome;
+        document.getElementById('prod-preco').value = preco;
+        document.getElementById('prod-estoque').value = estoque;
+        document.getElementById('prod-imagem-url').value = imagem;
+        document.getElementById('upload-status').innerText = imagem ? "📷 Imagem carregada" : "Clique para foto do PC";
+        if(imagem) document.getElementById('btn-remover-foto').classList.remove('hidden');
+        document.getElementById('btn-salvar').innerText = "ATUALIZAR PRODUTO";
+        window.scrollTo(0, 0);
+    }
+
+    function limparForm() {
+        document.getElementById('edit-id').value = "";
+        document.getElementById('prod-nome').value = "";
+        document.getElementById('prod-preco').value = "";
+        document.getElementById('prod-estoque').value = "";
+        removerFoto();
+        document.getElementById('btn-salvar').innerText = "SALVAR";
+    }
+
+    // --- LOGICA DE COMPRA ---
+    function ajustarQtdLocal(id, delta) {
+        const el = document.getElementById(`display-${id}`);
+        let atual = parseInt(el.innerText);
+        const p = produtos.find(x => x.id === id);
+        if (p && (atual + delta >= 1) && (atual + delta <= p.estoque)) el.innerText = atual + delta;
+    }
+
+    function adicionarAoCarrinho(id) {
+        const p = produtos.find(x => x.id === id);
+        const qtd = parseInt(document.getElementById(`display-${id}`).innerText);
+        const existente = carrinho.find(item => item.id === id);
+        if (existente) {
+            if (existente.quantidade + qtd <= (p.estoque + existente.quantidade)) existente.quantidade += qtd;
+        } else {
+            carrinho.push({ ...p, quantidade: qtd });
+        }
+        p.estoque -= qtd;
+        render();
+    }
+
+    function alterarQtdCarrinho(id, delta) {
+        const item = carrinho.find(i => i.id === id);
+        const pOriginal = produtos.find(p => p.id === id);
+        if (delta > 0 && pOriginal.estoque > 0) { item.quantidade++; pOriginal.estoque--; }
+        else if (delta < 0 && item.quantidade > 1) { item.quantidade--; pOriginal.estoque++; }
+        else if (delta < 0) removerDoCarrinhoPorId(id);
+        render();
+    }
+
+    function removerDoCarrinhoPorId(id) {
+        const index = carrinho.findIndex(i => i.id === id);
+        if (index !== -1) { produtos.find(p => p.id === id).estoque += carrinho[index].quantidade; carrinho.splice(index, 1); }
+        render();
+    }
+
+    function renderRevisao() {
+        const lista = document.getElementById('lista-revisao');
+        let total = 0; let count = 0;
+        lista.innerHTML = carrinho.length === 0 ? "<li style='text-align:center; padding:20px; color:#888'>Vazio</li>" : "";
+        carrinho.forEach(item => {
+            total += item.preco * item.quantidade; count += item.quantidade;
+            lista.innerHTML += `<li style="display:flex; justify-content:space-between; padding:10px; border-bottom:1px solid #eee">
+                <span>${item.quantidade}x ${item.nome}</span>
+                <span>R$ ${(item.preco * item.quantidade).toFixed(2)}</span>
+            </li>`;
+        });
+        document.getElementById('total-val').innerText = total.toFixed(2);
+        document.getElementById('count-carrinho').innerText = count;
+    }
+
+    function mudarEtapa(n) {
+        document.querySelectorAll('.secao-etapa').forEach(el => el.classList.add('hidden'));
+        document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+        document.getElementById('etapa-' + n).classList.remove('hidden');
+        document.getElementById('tab-' + n).classList.add('active');
+        window.scrollTo(0,0);
+    }
+
+    async function enviarPedido() {
+        const nome = document.getElementById('cli-nome').value;
+        if (!nome || carrinho.length === 0) return alert("Carrinho vazio ou nome faltando!");
+        
+        // Baixa estoque no banco
+        for (const item of carrinho) {
+            await supabaseClient.from('produtos').update({ estoque: item.estoque }).eq('id', item.id);
+        }
+
+        let msg = `*🌶️ NOVO PEDIDO - TEMPERAÊ*\n*Nome:* ${nome.toUpperCase()}\n*Itens:*\n`;
+        carrinho.forEach(i => msg += `✅ ${i.quantidade}x ${i.nome}\n`);
+        msg += `\n*TOTAL: R$ ${document.getElementById('total-val').innerText}*`;
+        window.open(`https://wa.me/5533984437444?text=${encodeURIComponent(msg)}`, '_blank');
+        carrinho = []; carregarProdutos(); mudarEtapa(1);
+    }
+
+    function toggleAdmin() {
+        if (prompt("Senha:") === "temperae2201") {
+            isAdmin = !isAdmin; document.getElementById('painel-admin').classList.toggle('hidden'); render();
+        }
+    }
+
+    async function excluirProduto(id) {
+        if (confirm("Excluir?")) { await supabaseClient.from('produtos').delete().eq('id', id); carregarProdutos(); }
+    }
+
+    carregarProdutos();
+</script>
+</body>
+</html>
